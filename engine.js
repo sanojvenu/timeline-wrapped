@@ -662,8 +662,14 @@ window.ReelEngine = (function () {
       ctx.font = `900 116px ${pal.fontDisplay}`;
       ctx.fillText(`${data.stats.totalKm.toLocaleString()} KM`, W / 2, 1278);
       ctx.fillStyle = pal.muted;
-      ctx.font = `600 27px ${pal.fontBody}`;
-      ctx.fillText(names.slice(0, 6).join(' • ') || 'Every Mile Counted', W / 2, 1385);
+      ctx.font = `600 25px ${pal.fontBody}`;
+      const uniqNames = [...new Set(names)].slice(0, 8);
+      if (uniqNames.length > 4) {
+        ctx.fillText(uniqNames.slice(0, 4).join(' • '), W / 2, 1368);
+        ctx.fillText(uniqNames.slice(4).join(' • '), W / 2, 1408);
+      } else {
+        ctx.fillText(uniqNames.join(' • ') || 'Every Mile Counted', W / 2, 1385);
+      }
       ctx.fillStyle = pal.accent2;
       ctx.font = `700 25px ${pal.fontLabel}`;
       spaced(ctx, handle ? `${handle.toUpperCase()}  •  SEE YOU IN ${data.year + 1}` : `HERE'S TO ${data.year + 1} ✦`, W / 2, 1495, 2.2);

@@ -217,7 +217,12 @@
           if (res.ok) {
             const j = await res.json();
             const addr = j.address || {};
-            city = addr.city || addr.town || addr.state_district || addr.county || addr.state || addr.country || j.name;
+            const SMALL_COUNTRIES = /^(kuwait|qatar|bahrain|singapore|luxembourg|monaco|malta|maldives|brunei)$/i;
+            if (p.distFromHomeKm > 800 && addr.country && SMALL_COUNTRIES.test(addr.country)) {
+              city = addr.country;
+            } else {
+              city = addr.city || addr.town || addr.state_district || addr.state || addr.county || addr.country || j.name;
+            }
             if (city) geocodeCache.set(cacheKey, city);
           }
           // Keep polite spacing only when we actually hit the network

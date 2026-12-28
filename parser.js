@@ -129,7 +129,8 @@ window.TimelineParser = (function () {
 
         if (s.visit && st.startsWith(yr)) {
           const ll = parseLatLng(s.visit.topCandidate?.placeLocation?.latLng || s.visit.topCandidate?.placeLocation);
-          if (ll) visitPoints.push({ ll, day: st.slice(0, 10), month: st.slice(5, 7) });
+          const durMin = (en && st) ? Math.max(0, (new Date(en) - new Date(st)) / 60000) : 60;
+          if (ll) visitPoints.push({ ll, day: st.slice(0, 10), month: st.slice(5, 7), durMin });
         }
 
         if (s.timelinePath) {
@@ -179,28 +180,30 @@ window.TimelineParser = (function () {
           activeDays.add(st.slice(0, 10));
           gpsPoints++;
           const ll = parseLatLng(pv.location);
-          if (ll) visitPoints.push({ ll, day: st.slice(0, 10), month: st.slice(5, 7) });
+          const durMin = pv.duration?.endTimestamp ? Math.max(0, (new Date(pv.duration.endTimestamp) - new Date(st)) / 60000) : 60;
+          if (ll) visitPoints.push({ ll, day: st.slice(0, 10), month: st.slice(5, 7), durMin });
         }
       }
     }
 
-    // Cluster visit points into city hubs (~45 km merge radius)
+    // Cluster visit points into city hubs (~35 km merge radius)
+    // Track total stay minutes so brief railway/airport layovers don't crowd out real trips!
     const clusters = [];
     for (const vp of visitPoints) {
       let hit = null;
       for (const c of clusters) {
-        if (haversineKm(c.center, vp.ll) < 45) { hit = c; break; }
+        if (haversineKm(c.center, vp.ll) < 35) { hit = c; break; }
       }
       if (!hit) {
-        hit = { center: [...vp.ll], count: 0, days: new Set(), months: new Set(), first: vp.day, last: vp.day };
+        hit = { center: [...vp.ll], count: 0, totalMin: 0, days: new Set(), months: new Set(), first: vp.day, last: vp.day };
         clusters.push(hit);
       }
       hit.count++;
+      hit.totalMin += (vp.durMin || 0);
       hit.days.add(vp.day);
       hit.months.add(vp.month);
       if (vp.day < hit.first) hit.first = vp.day;
       if (vp.day > hit.last) hit.last = vp.day;
-      // Running average centroid (privacy-safe rounded city region)
       hit.center[0] = (hit.center[0] * (hit.count - 1) + vp.ll[0]) / hit.count;
       hit.center[1] = (hit.center[1] * (hit.count - 1) + vp.ll[1]) / hit.count;
     }
@@ -208,30 +211,35 @@ window.TimelineParser = (function () {
     clusters.sort((a, b) => b.days.size - a.days.size);
     const homeCenter = clusters[0]?.center || (edges[0]?.a || [0, 20]);
 
-    // Pick top 6 unique hubs: home + most frequent + furthest distant destinations
-    const byDays = clusters.slice(0, 4);
-    const byDist = [...clusters]
-      .filter(c => haversineKm(homeCenter, c.center) > 120)
-      .sort((a, b) => haversineKm(homeCenter, b.center) - haversineKm(homeCenter, a.center))
-      .slice(0, 3);
+    // Filter out ultra-brief transit layovers (< 45 min total stay) for main-destination list
+    const realStays = clusters.filter((c, i) => i === 0 || c.totalMin >= 45 || c.days.size >= 2);
+    const byDays = realStays.slice(0, 6);
+    const byNotableTrips = realStays
+      .filter(c => haversineKm(homeCenter, c.center) > 45 && (c.totalMin >= 180 || c.days.size >= 2))
+      .sort((a, b) => (b.days.size * 500 + haversineKm(homeCenter, b.center)) - (a.days.size * 500 + haversineKm(homeCenter, a.center)));
+    const byDist = realStays
+      .filter(c => haversineKm(homeCenter, c.center) > 100 && c.totalMin >= 90)
+      .sort((a, b) => haversineKm(homeCenter, b.center) - haversineKm(homeCenter, a.center));
 
+    const PALETTE = ['#F5A623', '#38BDF8', '#34D399', '#FB7185', '#A78BFA', '#FDE68A', '#2DD4BF', '#FB923C', '#818CF8', '#F472B6', '#4ADE80', '#60A5FA'];
     const chosen = [];
-    for (const c of [...byDays, ...byDist]) {
-      if (chosen.some(x => haversineKm([x.lng, x.lat], c.center) < 60)) continue;
-      if (chosen.length >= 6) break;
+    for (const c of [...byDays, ...byNotableTrips, ...byDist]) {
+      if (chosen.some(x => haversineKm([x.lng, x.lat], c.center) < 42)) continue;
+      if (chosen.length >= 12) break;
       const distKm = Math.round(haversineKm(homeCenter, c.center));
       chosen.push({
         id: `p_${chosen.length}`,
         lng: +c.center[0].toFixed(2),
         lat: +c.center[1].toFixed(2),
         days: c.days.size,
+        hours: Math.round(c.totalMin / 60),
         isHome: chosen.length === 0,
         distFromHomeKm: distKm,
         dateRange: c.first === c.last ? c.first.slice(5) : `${c.first.slice(5)} – ${c.last.slice(5)}`,
         label: chosen.length === 0 ? 'HOME BASE' : `STOP ${chosen.length}`,
         sub: chosen.length === 0 ? 'Home Base' : (distKm > 150 ? `${distKm.toLocaleString()} km away` : `${c.days.size} days`),
         visible: true,
-        color: ['#F5A623', '#38BDF8', '#34D399', '#FB7185', '#A78BFA', '#FDE68A'][chosen.length],
+        color: PALETTE[chosen.length % PALETTE.length],
         rawMonths: [...c.months],
       });
     }
@@ -324,7 +332,7 @@ window.TimelineParser = (function () {
 
   function generateCaptions(data, handle = '') {
     const names = data.places.filter(p => p.visible).map(p => p.label.replace(/\b\w+/g, w => w[0] + w.slice(1).toLowerCase()));
-    const listStr = names.length ? names.slice(0, 6).join(' • ') : `${data.year} Adventures`;
+    const listStr = names.length ? names.slice(0, 10).join(' • ') : `${data.year} Adventures`;
     const kmStr = data.stats.totalKm.toLocaleString('en-US');
     const tagLine = handle ? `\n\n${handle}` : '';
     const modeBits = data.stats.modes.filter(m => m.km > 0).map(m => `${m.km.toLocaleString()} km ${m.label.toLowerCase().replace('car / drive', 'by road').replace('flights', 'flying').replace('trains', 'by rail').replace('motorcycle', 'riding')}`).slice(0, 4).join(', ');
@@ -344,9 +352,9 @@ window.TimelineParser = (function () {
     ];
     const cityTags = names
       .filter(n => !/home base|stop \d/i.test(n))
-      .slice(0, 4)
+      .slice(0, 6)
       .map(n => '#' + n.replace(/[^a-zA-Z0-9]/g, '') + 'Diaries');
-    const hashtags = [...new Set([...baseTags, ...cityTags])].slice(0, 12).join(' ');
+    const hashtags = [...new Set([...baseTags, ...cityTags])].slice(0, 14).join(' ');
 
     return { short, story, minimal, data: dataNerd, hashtags };
   }
