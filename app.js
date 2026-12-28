@@ -20,9 +20,15 @@
   let activeCaptionTab = 'short';
   let customAudioBuffer = null;
   let customAudioFile = null;
+  let tripPhotos = [];
   let exporting = false;
   let geocodeRunId = 0;
   const geocodeCache = new Map();
+
+  // Show gentle mobile export reminder on touch / narrow screens
+  if (window.innerWidth <= 768 || 'ontouchstart' in window) {
+    $('mobileWarn').classList.remove('hidden');
+  }
 
   const canvas = $('reelCanvas');
   const ctx = canvas.getContext('2d');
@@ -85,6 +91,8 @@
       world: worldMap,
       theme,
       handle: getHandle(),
+      photos: tripPhotos,
+      showWatermark: $('watermarkToggle').checked,
     });
     $('scrubber').value = currentTime;
     $('timeLabel').textContent = `${formatSec(currentTime)} / ${formatSec(ReelEngine.DURATION)}`;
@@ -122,6 +130,30 @@
       <div class="mini-stat"><strong>${parsedData.stats.peakMonth.label}</strong><span>Peak Month</span></div>
     `;
 
+    // Extra milestones
+    const ms = [];
+    if (parsedData.stats.bestDay?.km) ms.push(`⚡ Biggest day: ${parsedData.stats.bestDay.km.toLocaleString()} km (${parsedData.stats.bestDay.date})`);
+    if (parsedData.stats.weekendShare) ms.push(`📅 ${parsedData.stats.weekendShare}% weekend miles`);
+    if (parsedData.stats.furthestKm) ms.push(`🧭 Furthest: ${parsedData.stats.furthestKm.toLocaleString()} km`);
+    $('milestonesRow').innerHTML = ms.map(m => `<span class="milestone-chip">${m}</span>`).join('');
+
+    // Zoom Trip selector
+    const trips = (parsedData.highlightTrips && parsedData.highlightTrips.length)
+      ? parsedData.highlightTrips
+      : (parsedData.highlightTrip ? [parsedData.highlightTrip] : []);
+    const tripRow = $('highlightTripRow');
+    const tripSel = $('highlightTripSelect');
+    if (trips.length) {
+      tripRow.classList.remove('hidden');
+      tripSel.innerHTML = trips.map(tr => {
+        const parent = parsedData.places.find(p => p.id === tr.parentId);
+        const label = parent ? parent.label : tr.title;
+        return `<option value="${tr.parentId}" ${parsedData.highlightTrip?.parentId === tr.parentId ? 'selected' : ''}>${label} (${tr.days}d)</option>`;
+      }).join('');
+    } else {
+      tripRow.classList.add('hidden');
+    }
+
     // Editable places
     const list = $('placesList');
     list.innerHTML = '';
@@ -136,6 +168,11 @@
       `;
       row.querySelector('input[type="text"]').addEventListener('input', e => {
         parsedData.places[i].label = e.target.value;
+        if (parsedData.highlightTrip && parsedData.highlightTrip.parentId === parsedData.places[i].id) {
+          parsedData.highlightTrip.title = e.target.value;
+        }
+        const opt = document.querySelector(`#highlightTripSelect option[value="${parsedData.places[i].id}"]`);
+        if (opt) opt.textContent = `${e.target.value} (${parsedData.places[i].days}d)`;
         updateCaptions();
         draw();
       });
@@ -147,8 +184,41 @@
       list.appendChild(row);
     });
 
+    renderSubPlacesList();
     updateCaptions();
     draw();
+  }
+
+  function renderSubPlacesList() {
+    const wrap = $('subPlacesWrap');
+    const subList = $('subPlacesList');
+    const ht = parsedData?.highlightTrip;
+    if (!ht || !ht.subPlaces?.length) {
+      wrap.classList.add('hidden');
+      return;
+    }
+    wrap.classList.remove('hidden');
+    $('subPlacesTitle').textContent = `Inside ${ht.title || 'Highlight Trip'} (Close-Up Scene)`;
+    subList.innerHTML = '';
+    ht.subPlaces.forEach((sp, j) => {
+      const r = document.createElement('div');
+      r.className = 'place-item';
+      r.innerHTML = `
+        <span class="place-dot" style="background:${sp.color}"></span>
+        <input type="text" value="${sp.label}" data-sub-idx="${j}" aria-label="Area name" />
+        <span class="place-days">${sp.hours}h</span>
+        <input type="checkbox" ${sp.visible !== false ? 'checked' : ''} title="Show inside close-up" />
+      `;
+      r.querySelector('input[type="text"]').addEventListener('input', e => {
+        sp.label = e.target.value;
+        draw();
+      });
+      r.querySelector('input[type="checkbox"]').addEventListener('change', e => {
+        sp.visible = e.target.checked;
+        draw();
+      });
+      subList.appendChild(r);
+    });
   }
 
   function updateCaptions() {
@@ -231,14 +301,58 @@
         if (runId !== geocodeRunId || !parsedData) return;
         if (city) {
           p.label = String(city).toUpperCase().slice(0, 18);
-          // Update input box, preview canvas & captions live as each city resolves
+          // Update input box, zoom dropdown, preview canvas & captions live as each city resolves
           const inp = document.querySelector(`#placesList input[data-idx="${i}"]`);
           if (inp && document.activeElement !== inp) inp.value = p.label;
+          const opt = document.querySelector(`#highlightTripSelect option[value="${p.id}"]`);
+          if (opt) opt.textContent = `${p.label} (${p.days}d)`;
+          if (parsedData.highlightTrip && parsedData.highlightTrip.parentId === p.id) {
+            parsedData.highlightTrip.title = p.label;
+            $('subPlacesTitle').textContent = `Inside ${p.label} (Close-Up Scene)`;
+          }
           updateCaptions();
           draw();
         }
       } catch (_) {
         // Silently skip if offline/rate-limited
+      }
+    }
+
+    if (runId === geocodeRunId && parsedData.highlightTrip) {
+      // Also keep highlight trip title in sync with parent place name
+      const parent = parsedData.places.find(p => p.id === parsedData.highlightTrip.parentId);
+      if (parent) parsedData.highlightTrip.title = parent.label;
+
+      const subs = parsedData.highlightTrip.subPlaces || [];
+      for (let j = 0; j < subs.length; j++) {
+        if (runId !== geocodeRunId || !parsedData) return;
+        const sp = subs[j];
+        const skey = `sub:${sp.lat.toFixed(2)},${sp.lng.toFixed(2)}`;
+        btn.textContent = `Sub-places ${j + 1}/${subs.length}...`;
+        try {
+          let area = geocodeCache.get(skey);
+          if (!area) {
+            const res = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${sp.lat}&lon=${sp.lng}&zoom=13&accept-language=en`);
+            if (res.ok) {
+              const json = await res.json();
+              const a = json.address || {};
+              area = a.suburb || a.neighbourhood || a.city_district || a.town || a.city || a.county || json.name;
+              // Clean out Arabic/non-ASCII or overly long strings nicely
+              if (area) {
+                area = String(area).replace(/Block\s*\d+/i, '').trim().slice(0, 18);
+                geocodeCache.set(skey, area);
+              }
+            }
+            if (j < subs.length - 1) await new Promise(r => setTimeout(r, 1050));
+          }
+          if (runId !== geocodeRunId || !parsedData) return;
+          if (area) {
+            sp.label = area.toUpperCase();
+            const subInp = document.querySelector(`#subPlacesList input[data-sub-idx="${j}"]`);
+            if (subInp && document.activeElement !== subInp) subInp.value = sp.label;
+            draw();
+          }
+        } catch (_) {}
       }
     }
 
@@ -357,6 +471,11 @@
       setTimeout(() => URL.revokeObjectURL(url), 5000);
 
       $('exportProgressLabel').textContent = `Done! Downloaded ${a.download} (${(blob.size / 1024 / 1024).toFixed(1)} MB)`;
+      const kit = $('shareKit');
+      kit.classList.remove('hidden');
+      kit.innerHTML = ext === 'mp4'
+        ? '✅ <strong>Instagram-ready MP4!</strong> Upload straight to Reels, then tap <em>Edit cover</em> to add your Cover PNG.'
+        : 'ℹ️ Your browser exported <strong>.webm</strong>. Upload on desktop Chrome/Safari for native MP4, or convert WebM → MP4 with any free converter before posting on Instagram.';
       track('video_generated', { theme, audio_mode: audioMode, format: ext, year: parsedData.year });
     } catch (err) {
       $('exportProgressLabel').textContent = `Export failed: ${err.message}`;
@@ -419,6 +538,47 @@
   });
 
   $('handleInput').addEventListener('input', () => { updateCaptions(); draw(); });
+  $('watermarkToggle').addEventListener('change', draw);
+
+  $('highlightTripSelect').addEventListener('change', e => {
+    if (!parsedData?.highlightTrips?.length) return;
+    const picked = parsedData.highlightTrips.find(tr => tr.parentId === e.target.value);
+    if (!picked) return;
+    parsedData.highlightTrip = picked;
+    const parent = parsedData.places.find(p => p.id === picked.parentId);
+    if (parent) picked.title = parent.label;
+    renderSubPlacesList();
+    currentTime = 23.0;
+    draw();
+    autoNamePlaces();
+  });
+
+  $('photoInput').addEventListener('change', async e => {
+    const files = [...(e.target.files || [])].slice(0, 3);
+    tripPhotos = [];
+    const thumbs = $('photoThumbs');
+    thumbs.innerHTML = '';
+    for (const f of files) {
+      const url = URL.createObjectURL(f);
+      const img = new Image();
+      img.src = url;
+      await new Promise(res => { img.onload = res; img.onerror = res; });
+      tripPhotos.push(img);
+      const th = document.createElement('img');
+      th.src = url;
+      thumbs.appendChild(th);
+    }
+    $('clearPhotosBtn').classList.toggle('hidden', tripPhotos.length === 0);
+    draw();
+  });
+
+  $('clearPhotosBtn').addEventListener('click', () => {
+    tripPhotos = [];
+    $('photoThumbs').innerHTML = '';
+    $('photoInput').value = '';
+    $('clearPhotosBtn').classList.add('hidden');
+    draw();
+  });
 
   document.querySelectorAll('.theme-card').forEach(btn => {
     btn.addEventListener('click', () => {

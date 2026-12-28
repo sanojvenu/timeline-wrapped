@@ -22,10 +22,15 @@ No backend server. No API keys. **User files never leave their browser.**
 4. Under **Source**, choose **Deploy from a branch**, select **`main`** and **`/ (root)`**, then click **Save**.
 5. Wait ~60 seconds and share your live `https://<username>.github.io/timeline-wrapped/` link!
 
+## Privacy
+- Your `Timeline.json` and any trip photos stay **100% locally in your browser** and are never uploaded to any server.
+- Anonymous usage counts (page views & button events) may be collected via Google Analytics 4 once configured — never any GPS coordinates, place names, or filenames.
+- A lightweight unique-browser visitor counter badge uses `abacus.jasoncameron.dev` with a local flag (`localStorage`).
+
 ## Browser Notes
 - Video export works best in desktop **Chrome**, **Edge**, or **Safari**.
-- Keep the tab active during the 32-second recording so frames stay smooth at 30 fps.
-- Newer Safari & Chrome versions export `.mp4` natively; browsers without MP4 `MediaRecorder` support export `.webm` (which can be uploaded to Instagram or converted easily).
+- Keep the tab active (and phone screen awake) during the 36-second recording so frames stay smooth at 30 fps.
+- Newer Safari & Chrome versions export `.mp4` natively; browsers without MP4 `MediaRecorder` support export `.webm` (which can be converted to MP4 before uploading to Instagram).
 
 ## Developer
 Developed by [Sanoj V](https://www.instagram.com/sanoj.venugopalan/)

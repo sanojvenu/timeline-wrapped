@@ -82,10 +82,15 @@ window.TimelineParser = (function () {
       drive: 0, fly: 0, train: 0, moto: 0, other: 0, total: 0,
     }));
     const activeDays = new Set();
+    const rawLocalEdges = [];
+    const localEdgeSet = new Set();
     const visitPoints = [];
     const flights = [];
     const edgeSet = new Set();
     const edges = [];
+    const dayKm = {};
+    let weekendKm = 0;
+    let weekdayKm = 0;
     let trips = 0;
     let gpsPoints = 0;
 
@@ -104,6 +109,10 @@ window.TimelineParser = (function () {
           const cat = normalizeActivityType(s.activity.topCandidate?.type);
           const km = (parseFloat(s.activity.distanceMeters) || 0) / 1000;
           modeKm[cat] += km;
+          const dayKey = st.slice(0, 10);
+          dayKm[dayKey] = (dayKm[dayKey] || 0) + km;
+          const dow = new Date(dayKey + 'T12:00:00Z').getUTCDay();
+          if (dow === 0 || dow === 6) weekendKm += km; else weekdayKm += km;
           const m = parseInt(st.slice(5, 7), 10) - 1;
           if (m >= 0 && m < 12) {
             monthly[m][cat] += km;
@@ -135,6 +144,7 @@ window.TimelineParser = (function () {
 
         if (s.timelinePath) {
           let prev = null;
+          let prevLocal = null;
           for (const p of s.timelinePath) {
             // Android includes p.time; iPhone uses durationMinutesOffsetFromStartTime relative to s.startTime
             if (p.time ? !p.time.startsWith(yr) : !st.startsWith(yr)) continue;
@@ -151,7 +161,18 @@ window.TimelineParser = (function () {
                 }
               }
             }
+            if (prevLocal) {
+              const dl = haversineKm(prevLocal, ll);
+              if (dl > 0.35 && dl < 60) {
+                const lk = [prevLocal[0].toFixed(2), prevLocal[1].toFixed(2), ll[0].toFixed(2), ll[1].toFixed(2)].join(',');
+                if (!localEdgeSet.has(lk) && rawLocalEdges.length < 8000) {
+                  localEdgeSet.add(lk);
+                  rawLocalEdges.push({ a: prevLocal, b: ll });
+                }
+              }
+            }
             prev = ll;
+            prevLocal = ll;
           }
         }
       }
@@ -299,6 +320,94 @@ window.TimelineParser = (function () {
 
     const furthest = [...chosen].sort((a, b) => b.distFromHomeKm - a.distFromHomeKm)[0];
 
+    // Extra milestones: longest single day & weekend share
+    let bestDay = { date: '', km: 0 };
+    for (const [d, k] of Object.entries(dayKm)) {
+      if (k > bestDay.km) bestDay = { date: d.slice(5), km: Math.round(k) };
+    }
+    const weekendShare = (weekendKm + weekdayKm) > 0
+      ? Math.round((weekendKm / (weekendKm + weekdayKm)) * 100)
+      : 0;
+
+    // Build selectable Highlight Trips for ALL notable non-home destinations (> 50 km away)
+    function buildTripDetail(place) {
+      if (!place || place.isHome) return null;
+      const pCenter = [place.lng, place.lat];
+      const radius = place.distFromHomeKm > 400 ? 110 : 48;
+      const localVisits = visitPoints.filter(vp => haversineKm(pCenter, vp.ll) < radius);
+      const subClusters = [];
+      for (const vp of localVisits) {
+        let hit = null;
+        for (const sc of subClusters) {
+          if (haversineKm(sc.center, vp.ll) < (radius > 60 ? 5.5 : 3.2)) { hit = sc; break; }
+        }
+        if (!hit) {
+          hit = { center: [...vp.ll], count: 0, totalMin: 0, days: new Set() };
+          subClusters.push(hit);
+        }
+        hit.count++;
+        hit.totalMin += (vp.durMin || 0);
+        hit.days.add(vp.day);
+        hit.center[0] = (hit.center[0] * (hit.count - 1) + vp.ll[0]) / hit.count;
+        hit.center[1] = (hit.center[1] * (hit.count - 1) + vp.ll[1]) / hit.count;
+      }
+      subClusters.sort((a, b) => b.totalMin - a.totalMin);
+      const subPlaces = subClusters
+        .filter(sc => sc.totalMin >= 15 || sc.count >= 2)
+        .slice(0, 5)
+        .map((sc, i) => ({
+          id: `${place.id}_sub_${i}`,
+          lng: +sc.center[0].toFixed(3),
+          lat: +sc.center[1].toFixed(3),
+          hours: Math.round(sc.totalMin / 60),
+          days: sc.days.size,
+          isHome: i === 0,
+          distFromHomeKm: 0,
+          label: `AREA ${i + 1}`,
+          visible: true,
+          color: ['#1A73E8', '#EA4335', '#34A853', '#FBBC04', '#A142F4'][i % 5],
+        }));
+
+      const localEdges = rawLocalEdges.filter(e =>
+        haversineKm(pCenter, e.a) < radius && haversineKm(pCenter, e.b) < radius
+      ).slice(0, 1200);
+
+      if (subPlaces.length < 1 && localEdges.length < 3) return null;
+      let hMinLng = 180, hMaxLng = -180, hMinLat = 90, hMaxLat = -90;
+      const expH = p => {
+        if (p[0] < hMinLng) hMinLng = p[0];
+        if (p[0] > hMaxLng) hMaxLng = p[0];
+        if (p[1] < hMinLat) hMinLat = p[1];
+        if (p[1] > hMaxLat) hMaxLat = p[1];
+      };
+      subPlaces.forEach(p => expH([p.lng, p.lat]));
+      localEdges.forEach(e => { expH(e.a); expH(e.b); });
+      if (hMaxLng - hMinLng < 0.22) { const mid = (hMinLng + hMaxLng) / 2; hMinLng = mid - 0.13; hMaxLng = mid + 0.13; }
+      if (hMaxLat - hMinLat < 0.22) { const mid = (hMinLat + hMaxLat) / 2; hMinLat = mid - 0.13; hMaxLat = mid + 0.13; }
+
+      return {
+        parentId: place.id,
+        title: place.label,
+        dateRange: place.dateRange,
+        days: place.days,
+        distKm: place.distFromHomeKm,
+        subPlaces,
+        localEdges,
+        bounds: { minLng: hMinLng, maxLng: hMaxLng, minLat: hMinLat, maxLat: hMaxLat },
+      };
+    }
+
+    const highlightTrips = [];
+    for (const p of chosen) {
+      if (p.isHome || p.distFromHomeKm < 50) continue;
+      const detail = buildTripDetail(p);
+      if (detail) highlightTrips.push(detail);
+    }
+    // Default highlight trip: furthest trip with meaningful local detail
+    const highlightTrip = highlightTrips.length
+      ? [...highlightTrips].sort((a, b) => b.distKm - a.distKm)[0]
+      : null;
+
     return {
       year: Number(year),
       stats: {
@@ -312,6 +421,8 @@ window.TimelineParser = (function () {
         flightsCount: flights.length,
         longestFlightKm: uniqueFlights[0]?.km || 0,
         furthestKm: furthest?.distFromHomeKm || 0,
+        bestDay,
+        weekendShare,
       },
       monthly: monthly.map(m => ({
         ...m,
@@ -325,6 +436,8 @@ window.TimelineParser = (function () {
       places: chosen,
       edges,
       flights: uniqueFlights,
+      highlightTrip,
+      highlightTrips,
       bounds: { minLng, maxLng, minLat, maxLat },
       regionalBounds: { minLng: rMinLng, maxLng: rMaxLng, minLat: rMinLat, maxLat: rMaxLat },
     };
@@ -337,6 +450,8 @@ window.TimelineParser = (function () {
     const tagLine = handle ? `\n\n${handle}` : '';
     const modeBits = data.stats.modes.filter(m => m.km > 0).map(m => `${m.km.toLocaleString()} km ${m.label.toLowerCase().replace('car / drive', 'by road').replace('flights', 'flying').replace('trains', 'by rail').replace('motorcycle', 'riding')}`).slice(0, 4).join(', ');
     const longest = data.stats.longestFlightKm ? `\nFurthest flight: ${data.stats.longestFlightKm.toLocaleString()} km ✈️` : '';
+    const bestDayLine = data.stats.bestDay?.km ? `\nBiggest travel day: ${data.stats.bestDay.km.toLocaleString()} km (${data.stats.bestDay.date})` : '';
+    const wkndLine = data.stats.weekendShare ? `\nWeekend miles: ${data.stats.weekendShare}%` : '';
 
     const short = `${kmStr} km. ${data.stats.trips} trips. 1 unforgettable year. ✈️🚆🛣️\n\nHighlights: ${listStr}.\nWhere should ${data.year + 1} take me next? 👇${tagLine}`;
 
@@ -344,7 +459,7 @@ window.TimelineParser = (function () {
 
     const minimal = `A year in motion. ${data.year} ✦\n${listStr}\n${kmStr} km and counting.${tagLine}`;
 
-    const dataNerd = `Wrapped ${data.year} with Google Timeline instead of just music 📊🌍\n\nDistance: ${kmStr} km (${data.stats.earthRatio}× around Earth)\nActive days: ${data.stats.activeDays} / 365\nPeak month: ${data.stats.peakMonth.label} (${data.stats.peakMonth.km.toLocaleString()} km)\nGPS points: ${data.stats.gpsPoints.toLocaleString()}${longest}\n\nDrop your biggest ${data.year} trip below!${tagLine}`;
+    const dataNerd = `Wrapped ${data.year} with Google Timeline instead of just music 📊🌍\n\nDistance: ${kmStr} km (${data.stats.earthRatio}× around Earth)\nActive days: ${data.stats.activeDays} / 365\nPeak month: ${data.stats.peakMonth.label} (${data.stats.peakMonth.km.toLocaleString()} km)\nGPS points: ${data.stats.gpsPoints.toLocaleString()}${bestDayLine}${wkndLine}${longest}\n\nDrop your biggest ${data.year} trip below!${tagLine}`;
 
     const baseTags = [
       `#${data.year}Recap`, '#TravelRecap', '#YearInMotion', '#GoogleTimeline',
@@ -379,6 +494,8 @@ window.TimelineParser = (function () {
         flightsCount: 4,
         longestFlightKm: 4925,
         furthestKm: 4925,
+        bestDay: { date: '10-12', km: 2790 },
+        weekendShare: 44,
       },
       monthly: [
         { label: 'JAN', drive: 820, train: 310, fly: 0, moto: 150, other: 20, total: 1300 },
@@ -414,6 +531,25 @@ window.TimelineParser = (function () {
         { from: [76.39, 10.15], to: [55.36, 25.25], km: 2790, date: '2026-10-12' },
         { from: [76.39, 10.15], to: [100.75, 13.69], km: 2660, date: '2026-11-05' },
       ],
+      highlightTrip: {
+        parentId: 'p_3',
+        title: 'DUBAI',
+        dateRange: '10-12 – 10-23',
+        days: 12,
+        distKm: 2790,
+        subPlaces: [
+          { id: 'd_0', lng: 55.274, lat: 25.197, hours: 18, days: 4, isHome: true, label: 'DOWNTOWN', visible: true, color: '#1A73E8' },
+          { id: 'd_1', lng: 55.140, lat: 25.080, hours: 12, days: 3, isHome: false, label: 'MARINA', visible: true, color: '#EA4335' },
+          { id: 'd_2', lng: 55.364, lat: 25.253, hours: 4, days: 2, isHome: false, label: 'DXB AIRPORT', visible: true, color: '#34A853' },
+        ],
+        localEdges: [
+          { a: [55.364, 25.253], b: [55.274, 25.197] },
+          { a: [55.274, 25.197], b: [55.140, 25.080] },
+          { a: [55.140, 25.080], b: [55.118, 25.112] },
+        ],
+        bounds: { minLng: 55.02, maxLng: 55.44, minLat: 24.98, maxLat: 25.34 },
+      },
+      highlightTrips: [],
       bounds: { minLng: 52, maxLng: 104, minLat: 6, maxLat: 28 },
       regionalBounds: { minLng: 72.5, maxLng: 78.8, minLat: 7.5, maxLat: 16.5 },
     };

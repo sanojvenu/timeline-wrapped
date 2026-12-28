@@ -1,6 +1,6 @@
 /* Unified 1080x1920 Canvas Engine — Supports Dark Cinematic & Warm Editorial Atlas */
 window.ReelEngine = (function () {
-  const W = 1080, H = 1920, DURATION = 32.0;
+  const W = 1080, H = 1920, DURATION = 36.0;
 
   const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
   const lerp = (a, b, t) => a + (b - a) * t;
@@ -22,9 +22,9 @@ window.ReelEngine = (function () {
     return Math.log(Math.tan(Math.PI / 4 + r / 2));
   }
 
-  function fitCamera(bounds, padFactor = 1.45, cy = H * 0.44) {
-    const lngSpan = Math.max(2.0, (bounds.maxLng - bounds.minLng) * padFactor);
-    const latSpanMerc = Math.max(0.035, (mercY(bounds.maxLat) - mercY(bounds.minLat)) * padFactor);
+  function fitCamera(bounds, padFactor = 1.45, cy = H * 0.44, minLngSpan = 2.0, minMerc = 0.035) {
+    const lngSpan = Math.max(minLngSpan, (bounds.maxLng - bounds.minLng) * padFactor);
+    const latSpanMerc = Math.max(minMerc, (mercY(bounds.maxLat) - mercY(bounds.minLat)) * padFactor);
     const maxMercPx = H * 0.46;
     const spanFromLat = (latSpanMerc * W / maxMercPx) * (180 / Math.PI);
     const spanLng = Math.min(190, Math.max(lngSpan, spanFromLat));
@@ -145,6 +145,151 @@ window.ReelEngine = (function () {
     }
   }
 
+  const OCEAN_LABELS = [
+    ['ARABIAN SEA', 64.5, 14.5],
+    ['BAY OF BENGAL', 88.5, 13.5],
+    ['INDIAN OCEAN', 72.0, -4.0],
+    ['PERSIAN GULF', 51.4, 26.8],
+    ['RED SEA', 38.6, 20.5],
+    ['MEDITERRANEAN SEA', 18.0, 35.5],
+    ['SOUTH CHINA SEA', 113.5, 13.0],
+    ['ATLANTIC OCEAN', -36.0, 26.0],
+    ['PACIFIC OCEAN', -145.0, 18.0],
+  ];
+
+  function drawPlaneIcon(ctx, x, y, angle, pal, size = 28) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(angle);
+    if (pal.isDark) {
+      ctx.shadowColor = pal.accent2;
+      ctx.shadowBlur = 22;
+      ctx.fillStyle = '#FFFFFF';
+      ctx.beginPath();
+      ctx.moveTo(size, 0);
+      ctx.lineTo(size * 0.25, -size * 0.16);
+      ctx.lineTo(-size * 0.25, -size * 0.9);
+      ctx.lineTo(-size * 0.48, -size * 0.9);
+      ctx.lineTo(-size * 0.18, -size * 0.16);
+      ctx.lineTo(-size * 0.78, -size * 0.14);
+      ctx.lineTo(-size * 0.96, -size * 0.42);
+      ctx.lineTo(-size * 1.08, -size * 0.42);
+      ctx.lineTo(-size * 0.92, 0);
+      ctx.lineTo(-size * 1.08, size * 0.42);
+      ctx.lineTo(-size * 0.96, size * 0.42);
+      ctx.lineTo(-size * 0.78, size * 0.14);
+      ctx.lineTo(-size * 0.18, size * 0.16);
+      ctx.lineTo(-size * 0.48, size * 0.9);
+      ctx.lineTo(-size * 0.25, size * 0.9);
+      ctx.lineTo(size * 0.25, size * 0.16);
+      ctx.closePath();
+      ctx.fill();
+    } else if (pal.isGmaps) {
+      ctx.shadowColor = 'rgba(32,33,36,0.28)';
+      ctx.shadowBlur = 10;
+      ctx.shadowOffsetY = 4;
+      ctx.fillStyle = '#1A73E8';
+      ctx.strokeStyle = '#FFFFFF';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(size, 0);
+      ctx.lineTo(size * 0.25, -size * 0.18);
+      ctx.lineTo(-size * 0.25, -size * 0.9);
+      ctx.lineTo(-size * 0.48, -size * 0.9);
+      ctx.lineTo(-size * 0.18, -size * 0.16);
+      ctx.lineTo(-size * 0.78, -size * 0.14);
+      ctx.lineTo(-size * 0.96, -size * 0.42);
+      ctx.lineTo(-size * 1.08, -size * 0.42);
+      ctx.lineTo(-size * 0.92, 0);
+      ctx.lineTo(-size * 1.08, size * 0.42);
+      ctx.lineTo(-size * 0.96, size * 0.42);
+      ctx.lineTo(-size * 0.78, size * 0.14);
+      ctx.lineTo(-size * 0.18, size * 0.16);
+      ctx.lineTo(-size * 0.48, size * 0.9);
+      ctx.lineTo(-size * 0.25, size * 0.9);
+      ctx.lineTo(size * 0.25, size * 0.18);
+      ctx.closePath();
+      ctx.stroke();
+      ctx.fill();
+    } else {
+      // Classic folded paper airplane for Editorial Atlas
+      ctx.shadowColor = 'rgba(30,27,24,0.24)';
+      ctx.shadowBlur = 8;
+      ctx.shadowOffsetY = 4;
+      ctx.fillStyle = pal.accent2;
+      ctx.beginPath();
+      ctx.moveTo(size, 0);
+      ctx.lineTo(-size * 0.85, -size * 0.65);
+      ctx.lineTo(-size * 0.45, 0);
+      ctx.lineTo(-size * 0.85, size * 0.65);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = '#FAF6EE';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(size, 0);
+      ctx.lineTo(-size * 0.45, 0);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function drawOceanLabels(ctx, proj, cam, pal, alpha = 1) {
+    if (cam.spanLng < 12 || alpha <= 0.05) return;
+    ctx.save();
+    ctx.globalAlpha *= alpha * (pal.isDark ? 0.24 : 0.42);
+    ctx.font = `italic 600 ${cam.spanLng > 60 ? 18 : 22}px ${pal.fontBody}`;
+    ctx.fillStyle = pal.isGmaps ? '#1967D2' : (pal.isDark ? '#93C5FD' : '#1D5E6B');
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    for (const [name, lng, lat] of OCEAN_LABELS) {
+      const [x, y] = proj(lng, lat);
+      if (x < 90 || x > W - 90 || y < 240 || y > 1340) continue;
+      spaced(ctx, name, x, y, 3.2);
+    }
+    ctx.restore();
+  }
+
+  function drawPhotoOverlays(ctx, photos, t, sStart, sEnd, pal) {
+    if (!photos?.length) return;
+    const win = fadeWin(t, sStart, sEnd, 0.45, 0.45);
+    if (win <= 0.01) return;
+    const slots = [
+      { x: 185, y: 380, r: -0.10, w: 230, h: 270 },
+      { x: 895, y: 405, r: 0.09,  w: 220, h: 260 },
+      { x: 880, y: 1255, r: -0.07, w: 205, h: 245 },
+    ];
+    photos.slice(0, 3).forEach((img, i) => {
+      if (!img || !img.complete || !img.naturalWidth) return;
+      const sl = slots[i];
+      const stagger = clamp((t - (sStart + i * 0.22)) / 0.5);
+      const a = win * easeOutCubic(stagger);
+      if (a <= 0.01) return;
+      ctx.save();
+      ctx.globalAlpha = a;
+      ctx.translate(sl.x, sl.y + (1 - stagger) * 24);
+      ctx.rotate(sl.r);
+      ctx.shadowColor = 'rgba(0,0,0,0.34)';
+      ctx.shadowBlur = 22;
+      ctx.shadowOffsetY = 8;
+      // Polaroid frame
+      ctx.fillStyle = pal.isDark ? '#F8FAFC' : '#FFFFFF';
+      roundRect(ctx, -sl.w / 2, -sl.h / 2, sl.w, sl.h, 8);
+      ctx.fill();
+      ctx.shadowBlur = 0;
+      const pad = 12, iw = sl.w - pad * 2, ih = sl.h - pad * 2 - 26;
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(-iw / 2, -sl.h / 2 + pad, iw, ih);
+      ctx.clip();
+      const scale = Math.max(iw / img.naturalWidth, ih / img.naturalHeight);
+      const dw = img.naturalWidth * scale, dh = img.naturalHeight * scale;
+      ctx.drawImage(img, -dw / 2, -sl.h / 2 + pad + (ih - dh) / 2, dw, dh);
+      ctx.restore();
+      ctx.restore();
+    });
+  }
+
   function drawMap(ctx, world, proj, pal, alpha = 1) {
     if (!world || alpha <= 0.01) return;
     ctx.save();
@@ -259,15 +404,18 @@ window.ReelEngine = (function () {
         ctx.stroke();
         ctx.setLineDash([]);
       }
-      // Head dot
+      // Moving plane icon rotated tangent to flight arc
+      const prevIdx = Math.max(0, full - 2);
       const [hx, hy] = proj(pts[full][0], pts[full][1]);
-      ctx.fillStyle = pal.isDark ? '#FFFFFF' : (pal.isGmaps ? '#1A73E8' : pal.accent2);
-      if (pal.isGmaps) {
+      const [px, py] = proj(pts[prevIdx][0], pts[prevIdx][1]);
+      const ang = (full > prevIdx) ? Math.atan2(hy - py, hx - px) : -0.6;
+      if (fp > 0.04 && fp < 0.99) {
+        drawPlaneIcon(ctx, hx, hy, ang, pal, 28);
+      } else {
+        ctx.fillStyle = pal.isDark ? '#FFFFFF' : (pal.isGmaps ? '#1A73E8' : pal.accent2);
         ctx.strokeStyle = '#FFFFFF';
         ctx.lineWidth = 3;
-        ctx.beginPath(); ctx.arc(hx, hy, 9, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-      } else {
-        ctx.beginPath(); ctx.arc(hx, hy, 7, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(hx, hy, 8, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
       }
       ctx.restore();
     });
@@ -433,25 +581,32 @@ window.ReelEngine = (function () {
     spaced(ctx, `${year} TIMELINE WRAPPED`, bx, 154, 2.2);
     ctx.textAlign = 'right';
     ctx.fillStyle = pal.accent;
-    spaced(ctx, `0${idx + 1} / 06`, W - bx, 154, 2);
+    spaced(ctx, `0${idx + 1} / 07`, W - bx, 154, 2);
     ctx.restore();
   }
 
   function renderFrame(ctx, t, state) {
-    const { data, world, theme = 'dark', handle = '' } = state;
+    const { data, world, theme = 'dark', handle = '', photos = [], showWatermark = true } = state;
     const pal = themePalette(theme);
     const wideCam = fitCamera(data.bounds, 1.5, H * 0.42);
     const regCam = fitCamera(data.regionalBounds, 1.45, H * 0.43);
+    const ht = data.highlightTrip;
+    const hiCam = ht ? fitCamera(ht.bounds, 1.65, H * 0.42, 0.35, 0.0065) : wideCam;
 
     let cam = wideCam;
     if (t >= 9.0 && t < 11.0) cam = lerpCam(wideCam, regCam, easeInOutCubic(prog(t, 9.0, 11.0)));
-    else if (t >= 11.0 && t < 15.0) cam = regCam;
-    else if (t >= 15.0 && t < 17.0) cam = lerpCam(regCam, wideCam, easeInOutCubic(prog(t, 15.0, 17.0)));
+    else if (t >= 11.0 && t < 14.5) cam = regCam;
+    else if (t >= 14.5 && t < 16.5) cam = lerpCam(regCam, wideCam, easeInOutCubic(prog(t, 14.5, 16.5)));
+    else if (t >= 16.5 && t < 20.0) cam = wideCam;
+    else if (t >= 20.0 && t < 21.8) cam = lerpCam(wideCam, hiCam, easeInOutCubic(prog(t, 20.0, 21.8)));
+    else if (t >= 21.8 && t < 26.5) cam = hiCam;
+    else if (t >= 26.5 && t < 28.0) cam = lerpCam(hiCam, wideCam, easeInOutCubic(prog(t, 26.5, 28.0)));
 
     const proj = makeProj(cam);
-    const isMap = t >= 9.0 && t < 22.5;
+    const isMap = t >= 9.0 && t < 26.5;
     drawBg(ctx, pal, isMap);
-    drawMap(ctx, world, proj, pal, isMap ? 0.96 : (t >= 27.0 ? 0.72 : 0.25));
+    drawMap(ctx, world, proj, pal, isMap ? 0.96 : (t >= 31.0 ? 0.72 : 0.25));
+    drawOceanLabels(ctx, proj, cam, pal, isMap ? 0.95 : (t >= 31.0 ? 0.7 : 0.2));
 
     const names = data.places.filter(p => p.visible).map(p => p.label);
 
@@ -565,12 +720,12 @@ window.ReelEngine = (function () {
       ctx.restore();
     }
 
-    // 4. FULL JOURNEY / FLIGHTS MAP (15.0 - 22.5s)
-    if (t >= 14.9 && t < 22.7) {
-      const a = fadeWin(t, 14.9, 22.7, 0.45, 0.45);
+    // 4. FULL JOURNEY / FLIGHTS MAP (14.5 - 20.0s)
+    if (t >= 14.4 && t < 20.2) {
+      const a = fadeWin(t, 14.4, 20.2, 0.45, 0.45);
       drawEdges(ctx, proj, data.edges, 1, pal, a * 0.5);
-      drawFlights(ctx, proj, data.flights, easeInOutCubic(prog(t, 15.6, 20.5)), pal, a);
-      drawPins(ctx, proj, data.places, pal, a * easeOutCubic(prog(t, 16.0, 17.0)));
+      drawFlights(ctx, proj, data.flights, easeInOutCubic(prog(t, 15.2, 19.2)), pal, a);
+      drawPins(ctx, proj, data.places, pal, a * easeOutCubic(prog(t, 15.6, 16.5)));
       drawCard(ctx, 72, 1430, W - 144, 240, pal, 30);
       ctx.save();
       ctx.globalAlpha = a;
@@ -587,9 +742,39 @@ window.ReelEngine = (function () {
       ctx.restore();
     }
 
-    // 5. MONTHLY CHART (22.5 - 27.0s)
-    if (t >= 22.4 && t < 27.2) {
-      const a = fadeWin(t, 22.4, 27.2, 0.4, 0.4);
+    // 5. HIGHLIGHT TRIP CLOSE-UP ZOOM (20.0 - 26.5s) — shows ALL visited places inside Kuwait / furthest trip!
+    if (t >= 20.0 && t < 26.7) {
+      const a = fadeWin(t, 20.0, 26.7, 0.45, 0.45);
+      if (ht) {
+        const ep = easeOutCubic(prog(t, 21.3, 25.0));
+        drawEdges(ctx, proj, ht.localEdges, ep, pal, a);
+        const visSubs = ht.subPlaces.filter(s => s.visible !== false);
+        drawPins(ctx, proj, visSubs, pal, a * easeOutCubic(prog(t, 21.8, 22.8)));
+        drawPhotoOverlays(ctx, photos, t, 21.8, 26.2, pal);
+        const subList = visSubs.map(s => s.label).filter(Boolean);
+        drawCard(ctx, 72, 1430, W - 144, 248, pal, 30);
+        ctx.save();
+        ctx.globalAlpha = a;
+        ctx.textAlign = 'left';
+        ctx.fillStyle = pal.accent2;
+        ctx.font = `700 20px ${pal.fontLabel}`;
+        spaced(ctx, `HIGHLIGHT TRIP  •  ${ht.dateRange}`, 116, 1478, 2.4);
+        ctx.fillStyle = pal.ink;
+        ctx.font = `800 50px ${pal.fontDisplay}`;
+        ctx.fillText(ht.title || 'Destination Zoom', 116, 1542);
+        ctx.fillStyle = pal.muted;
+        ctx.font = `500 22px ${pal.fontBody}`;
+        ctx.fillText(subList.length ? subList.slice(0, 4).join(' • ') : `${ht.days} days • ${ht.distKm.toLocaleString()} km from home`, 116, 1608);
+        ctx.restore();
+      } else {
+        drawEdges(ctx, proj, data.edges, 1, pal, a * 0.8);
+        drawPins(ctx, proj, data.places, pal, a);
+      }
+    }
+
+    // 6. MONTHLY CHART (26.5 - 31.0s)
+    if (t >= 26.4 && t < 31.2) {
+      const a = fadeWin(t, 26.4, 31.2, 0.4, 0.4);
       ctx.save();
       ctx.globalAlpha = a;
       ctx.textAlign = 'center';
@@ -608,7 +793,7 @@ window.ReelEngine = (function () {
       const px = 114, pw = W - 228, baseY = 1320, maxH = 660;
       const slot = pw / 12, bw = slot * 0.62;
       data.monthly.forEach((m, i) => {
-        const bp = easeOutQuart(prog(t, 22.6 + i * 0.08, 23.7 + i * 0.08));
+        const bp = easeOutQuart(prog(t, 26.6 + i * 0.08, 27.7 + i * 0.08));
         const x = px + i * slot + (slot - bw) / 2;
         const th = (m.total / maxM) * maxH * bp;
         let cy = baseY;
@@ -645,9 +830,9 @@ window.ReelEngine = (function () {
       ctx.restore();
     }
 
-    // 6. FINALE (27.0 - 32.0s)
-    if (t >= 26.9) {
-      const a = fadeWin(t, 26.9, 32.0, 0.5, 0.5);
+    // 7. FINALE (31.0 - 36.0s)
+    if (t >= 30.9) {
+      const a = fadeWin(t, 30.9, 36.0, 0.5, 0.5);
       drawEdges(ctx, proj, data.edges, 1, pal, a * 0.75);
       drawFlights(ctx, proj, data.flights, 1, pal, a * 0.95);
       drawCard(ctx, 84, 1080, W - 168, 520, pal, 38);
@@ -673,12 +858,17 @@ window.ReelEngine = (function () {
       ctx.fillStyle = pal.accent2;
       ctx.font = `700 25px ${pal.fontLabel}`;
       spaced(ctx, handle ? `${handle.toUpperCase()}  •  SEE YOU IN ${data.year + 1}` : `HERE'S TO ${data.year + 1} ✦`, W / 2, 1495, 2.2);
+      if (showWatermark) {
+        ctx.fillStyle = pal.soft;
+        ctx.font = `600 18px ${pal.fontLabel}`;
+        spaced(ctx, 'MADE WITH TIMELINE WRAPPED', W / 2, 1658, 2.0);
+      }
       ctx.restore();
     }
 
-    const cuts = [0, 4.5, 9.0, 15.0, 22.5, 27.0, 32.1];
+    const cuts = [0, 4.5, 9.0, 14.5, 20.0, 26.5, 31.0, 36.1];
     let idx = 0;
-    for (let i = 0; i < 6; i++) if (t >= cuts[i] && t < cuts[i + 1]) idx = i;
+    for (let i = 0; i < 7; i++) if (t >= cuts[i] && t < cuts[i + 1]) idx = i;
     drawHud(ctx, t, pal, data.year, idx);
   }
 

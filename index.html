@@ -79,8 +79,8 @@
         </div>
         <div class="player-controls">
           <button type="button" class="btn btn-icon" id="playBtn" title="Play / Pause preview">▶</button>
-          <input type="range" id="scrubber" min="0" max="32" step="0.05" value="0" />
-          <span class="time-label" id="timeLabel">0:00 / 0:32</span>
+          <input type="range" id="scrubber" min="0" max="36" step="0.05" value="0" />
+          <span class="time-label" id="timeLabel">0:00 / 0:36</span>
         </div>
         <div class="export-actions">
           <button type="button" class="btn btn-primary btn-lg" id="exportVideoBtn">
@@ -91,12 +91,16 @@
           </button>
         </div>
         <p class="export-note" id="exportNote">
-          Renders 1080&times;1920 at 30 fps directly in your browser. Keep this tab open during the 32-second export.
+          Renders 1080&times;1920 at 30 fps directly in your browser. Keep this tab open during the 36-second export.
         </p>
+        <div class="mobile-warn hidden" id="mobileWarn">
+          Tip: On phones, keep your screen awake during export. Desktop Chrome/Safari gives the fastest MP4!
+        </div>
         <div class="progress-wrap hidden" id="exportProgressWrap">
           <div class="progress-bar"><div class="progress-fill" id="exportProgressFill"></div></div>
           <span id="exportProgressLabel">Preparing...</span>
         </div>
+        <div class="share-kit hidden" id="shareKit"></div>
       </div>
 
       <!-- Right: Customize & Stats -->
@@ -108,6 +112,7 @@
             <button type="button" class="btn btn-link" id="changeFileBtn">Change file</button>
           </div>
           <div class="mini-stats" id="miniStats"></div>
+          <div class="milestones" id="milestonesRow"></div>
         </div>
 
         <!-- Style & Options -->
@@ -120,6 +125,14 @@
           <div class="field-row">
             <label for="handleInput">Instagram @handle (optional)</label>
             <input type="text" id="handleInput" placeholder="@yourhandle" maxlength="32" />
+          </div>
+          <div class="field-row hidden" id="highlightTripRow">
+            <label for="highlightTripSelect">Close-up zoom trip</label>
+            <select id="highlightTripSelect"></select>
+          </div>
+          <div class="field-row checkbox-row">
+            <label for="watermarkToggle">Show subtle credit on finale</label>
+            <input type="checkbox" id="watermarkToggle" checked />
           </div>
 
           <div class="field-label">Visual Theme</div>
@@ -165,6 +178,12 @@
               </div>
             </div>
           </div>
+          <div class="field-label">Trip Photos (optional, up to 3 — stays on device)</div>
+          <div class="photo-row">
+            <input type="file" id="photoInput" accept="image/*" multiple />
+            <button type="button" class="btn btn-link hidden" id="clearPhotosBtn">Clear</button>
+          </div>
+          <div class="photo-thumbs" id="photoThumbs"></div>
         </div>
 
         <!-- Editable Destinations -->
@@ -175,6 +194,10 @@
           </div>
           <p class="panel-hint">Rename or hide any location before exporting. Exact home addresses are never shown.</p>
           <div class="places-list" id="placesList"></div>
+          <div class="subplaces-wrap hidden" id="subPlacesWrap">
+            <div class="field-label" id="subPlacesTitle">Inside Highlight Trip</div>
+            <div class="places-list" id="subPlacesList"></div>
+          </div>
         </div>
 
         <!-- Captions & Hashtags -->
