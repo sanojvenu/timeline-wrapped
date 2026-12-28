@@ -3,8 +3,82 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Timeline Wrapped — Free Instagram Travel Recap Generator</title>
-  <meta name="description" content="Turn your Google Maps Timeline.json into an animated Instagram Reel, cover photo, captions & hashtags. 100% private — runs entirely in your browser." />
+  <title>Timeline Wrapped — Free Google Maps Timeline Recap Video Generator</title>
+  <meta name="description" content="Turn your Google Maps Timeline.json (Android &amp; iPhone) into an animated 9:16 Instagram Reel, cover photo, captions &amp; hashtags. 100% free &amp; private — runs entirely in your browser." />
+  <meta name="keywords" content="Google Timeline Wrapped, Google Maps Timeline video generator, Timeline.json to video, Instagram travel recap reel, year in review map video, Android iPhone Timeline export" />
+  <meta name="author" content="Sanoj V" />
+  <meta name="robots" content="index, follow" />
+  <meta name="theme-color" content="#070b14" />
+  <link rel="canonical" href="https://sanojvenu.github.io/timeline-wrapped/" />
+
+  <!-- Open Graph (WhatsApp, Instagram DM, Facebook, LinkedIn previews) -->
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="Timeline Wrapped" />
+  <meta property="og:title" content="Timeline Wrapped — Turn Google Timeline.json into an Instagram Reel" />
+  <meta property="og:description" content="Free, 100% private travel recap generator. Drop your Android or iPhone Timeline.json to create an animated 9:16 video, cover photo, captions &amp; hashtags." />
+  <meta property="og:url" content="https://sanojvenu.github.io/timeline-wrapped/" />
+  <meta property="og:image" content="https://sanojvenu.github.io/timeline-wrapped/og-preview.png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="Timeline Wrapped preview showing animated map recap reel" />
+
+  <!-- Twitter / X Card -->
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Timeline Wrapped — Free Google Maps Timeline Recap Generator" />
+  <meta name="twitter:description" content="Create an animated Instagram Reel, cover photo &amp; captions from your Google Maps Timeline.json. 100% client-side &amp; private." />
+  <meta name="twitter:image" content="https://sanojvenu.github.io/timeline-wrapped/og-preview.png" />
+
+  <!-- Structured Data (JSON-LD) -->
+  <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@graph": [
+        {
+          "@type": "WebApplication",
+          "name": "Timeline Wrapped",
+          "url": "https://sanojvenu.github.io/timeline-wrapped/",
+          "applicationCategory": "MultimediaApplication",
+          "operatingSystem": "Web Browser (Android, iPhone, Windows, macOS)",
+          "description": "Free client-side tool that converts Google Maps Timeline.json exports into animated 9:16 Instagram travel recap Reels, cover photos, captions, and hashtags.",
+          "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+          "author": {
+            "@type": "Person",
+            "name": "Sanoj V",
+            "sameAs": "https://www.instagram.com/sanoj.venugopalan/"
+          }
+        },
+        {
+          "@type": "FAQPage",
+          "mainEntity": [
+            {
+              "@type": "Question",
+              "name": "Is Timeline Wrapped safe and private?",
+              "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "Yes. Your Timeline.json file and any optional trip photos are processed 100% locally in your web browser and are never uploaded to any server."
+              }
+            },
+            {
+              "@type": "Question",
+              "name": "Does it support both Android and iPhone Timeline.json exports?",
+              "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "Yes. It supports modern Android semanticSegments exports, iPhone top-level array Timeline.json exports with geo: coordinates, and legacy Google Takeout timelineObjects files."
+              }
+            },
+            {
+              "@type": "Question",
+              "name": "Can I post the generated video directly to Instagram Reels?",
+              "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "Yes. Videos render at 1080x1920 (9:16 vertical, 30 fps) with built-in music, silent mode for Instagram trending audio, or your own uploaded audio track, plus a matching Cover PNG."
+              }
+            }
+          ]
+        }
+      ]
+    }
+  </script>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🗺️</text></svg>" />
   <link rel="stylesheet" href="style.css" />
 
@@ -218,6 +292,23 @@
         </div>
       </div>
     </main>
+
+    <!-- Crawlable FAQ for SEO & new visitors -->
+    <section class="seo-faq" aria-label="Frequently Asked Questions">
+      <h2>Frequently Asked Questions</h2>
+      <details>
+        <summary>Is my Google Maps Timeline.json uploaded anywhere?</summary>
+        <p>No. Everything runs 100% locally inside your web browser — your location history and optional trip photos never leave your device.</p>
+      </details>
+      <details>
+        <summary>Does it work with both Android and iPhone exports?</summary>
+        <p>Yes! It automatically detects modern Android exports, iPhone exports (<code>geo:</code> coordinates), and older Google Takeout files.</p>
+      </details>
+      <details>
+        <summary>How do I post the generated video to Instagram Reels?</summary>
+        <p>Click <strong>Generate Reel Video</strong> for a 1080&times;1920 (9:16) recap, then <strong>Download Cover PNG</strong>. You can use the built-in music, upload your own audio, or export silent to add trending audio inside Instagram.</p>
+      </details>
+    </section>
 
     <footer class="footer">
       <p>Built with pure HTML5 Canvas, Web Audio &amp; Natural Earth coastlines &middot; Zero tracking, zero uploads.</p>

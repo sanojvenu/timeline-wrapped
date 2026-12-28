@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://sanojvenu.github.io/timeline-wrapped/sitemap.xml
