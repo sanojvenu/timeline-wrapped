@@ -28,4 +28,4 @@ No backend server. No API keys. **User files never leave their browser.**
 - Newer Safari & Chrome versions export `.mp4` natively; browsers without MP4 `MediaRecorder` support export `.webm` (which can be uploaded to Instagram or converted easily).
 
 ## Developer
-Developed by **Sanoj V** — [@sanoj.venugopalan on Instagram](https://www.instagram.com/sanoj.venugopalan/)
+Developed by [Sanoj V](https://www.instagram.com/sanoj.venugopalan/)
