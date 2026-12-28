@@ -26,3 +26,6 @@ No backend server. No API keys. **User files never leave their browser.**
 - Video export works best in desktop **Chrome**, **Edge**, or **Safari**.
 - Keep the tab active during the 32-second recording so frames stay smooth at 30 fps.
 - Newer Safari & Chrome versions export `.mp4` natively; browsers without MP4 `MediaRecorder` support export `.webm` (which can be uploaded to Instagram or converted easily).
+
+## Developer
+Developed by **Sanoj V** — [@sanoj.venugopalan on Instagram](https://www.instagram.com/sanoj.venugopalan/)
