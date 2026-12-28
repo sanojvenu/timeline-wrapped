@@ -91,6 +91,19 @@ window.ReelEngine = (function () {
   }
 
   function themePalette(theme) {
+    if (theme === 'gmaps') {
+      return {
+        isDark: false,
+        isGmaps: true,
+        bg0: '#F8F9FA', bg1: '#E8EAED',
+        ocean0: '#B5DFFF', ocean1: '#98CEFA',
+        land: '#F1F3F4', landStroke: '#C5CAD0',
+        ink: '#202124', muted: '#5F6368', soft: '#80868B',
+        accent: '#1A73E8', accent2: '#EA4335', green: '#34A853', moto: '#F9AB00', other: '#A142F4',
+        cardBg: '#FFFFFF', cardBorder: '#E0E3E7',
+        fontDisplay: SANS, fontLabel: SANS, fontBody: SANS,
+      };
+    }
     if (theme === 'editorial') {
       return {
         isDark: false,
@@ -175,7 +188,25 @@ window.ReelEngine = (function () {
     ctx.lineCap = 'round';
     ctx.lineWidth = pal.isDark ? 2.6 : 2.2;
     if (pal.isDark) { ctx.shadowColor = pal.accent; ctx.shadowBlur = 10; }
-    ctx.strokeStyle = pal.accent;
+    if (pal.isDark) {
+      ctx.strokeStyle = pal.accent;
+    } else if (pal.isGmaps) {
+      ctx.strokeStyle = '#FFFFFF';
+      ctx.lineWidth = 6.2;
+      ctx.beginPath();
+      for (let i = 0; i < count; i++) {
+        const e = edges[i];
+        const [x1, y1] = proj(e.a[0], e.a[1]);
+        const [x2, y2] = proj(e.b[0], e.b[1]);
+        ctx.moveTo(x1, y1); ctx.lineTo(x2, y2);
+      }
+      ctx.stroke();
+      ctx.globalAlpha = alpha * 0.92;
+      ctx.lineWidth = 3.2;
+      ctx.strokeStyle = '#1A73E8';
+    } else {
+      ctx.strokeStyle = pal.accent;
+    }
     ctx.beginPath();
     for (let i = 0; i < count; i++) {
       const e = edges[i];
@@ -212,6 +243,15 @@ window.ReelEngine = (function () {
         ctx.strokeStyle = '#FFFFFF';
         ctx.lineWidth = 1.6;
         ctx.stroke();
+      } else if (pal.isGmaps) {
+        ctx.strokeStyle = 'rgba(255,255,255,0.92)';
+        ctx.lineWidth = 8;
+        ctx.stroke();
+        ctx.setLineDash([12, 9]);
+        ctx.strokeStyle = '#1A73E8';
+        ctx.lineWidth = 4.5;
+        ctx.stroke();
+        ctx.setLineDash([]);
       } else {
         ctx.setLineDash([12, 9]);
         ctx.strokeStyle = pal.accent2;
@@ -221,8 +261,14 @@ window.ReelEngine = (function () {
       }
       // Head dot
       const [hx, hy] = proj(pts[full][0], pts[full][1]);
-      ctx.fillStyle = pal.isDark ? '#FFFFFF' : pal.accent2;
-      ctx.beginPath(); ctx.arc(hx, hy, 7, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = pal.isDark ? '#FFFFFF' : (pal.isGmaps ? '#1A73E8' : pal.accent2);
+      if (pal.isGmaps) {
+        ctx.strokeStyle = '#FFFFFF';
+        ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.arc(hx, hy, 9, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      } else {
+        ctx.beginPath(); ctx.arc(hx, hy, 7, 0, Math.PI * 2); ctx.fill();
+      }
       ctx.restore();
     });
   }
@@ -236,23 +282,51 @@ window.ReelEngine = (function () {
     ordered.forEach((p, idx) => {
       const [x, y] = proj(p.lng, p.lat);
       if (x < -80 || x > W + 80 || y < -80 || y > H + 80) return;
-      const col = pal.isDark ? p.color : (p.isHome ? pal.accent : (idx % 2 ? pal.accent2 : pal.green));
+      const col = pal.isDark ? p.color : (pal.isGmaps ? (p.isHome ? '#1A73E8' : '#EA4335') : (p.isHome ? pal.accent : (idx % 2 ? pal.accent2 : pal.green)));
       ctx.save();
       ctx.globalAlpha *= alpha;
-      ctx.fillStyle = pal.isDark ? col : '#FCF9F2';
-      ctx.strokeStyle = col;
-      ctx.lineWidth = 3;
-      if (pal.isDark) { ctx.shadowColor = col; ctx.shadowBlur = 14; }
-      ctx.beginPath(); ctx.arc(x, y, 8, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-      ctx.shadowBlur = 0;
+      if (pal.isGmaps) {
+        if (p.isHome) {
+          // Iconic Google Maps blue location dot + translucent accuracy halo
+          ctx.fillStyle = 'rgba(26,115,232,0.22)';
+          ctx.beginPath(); ctx.arc(x, y, 22, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#1A73E8';
+          ctx.strokeStyle = '#FFFFFF';
+          ctx.lineWidth = 4;
+          ctx.beginPath(); ctx.arc(x, y, 10, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        } else {
+          // Classic Google Maps red teardrop pin with soft ground shadow
+          ctx.fillStyle = 'rgba(32,33,36,0.24)';
+          ctx.beginPath(); ctx.ellipse(x, y + 2, 10, 4, 0, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#EA4335';
+          ctx.strokeStyle = '#FFFFFF';
+          ctx.lineWidth = 2.4;
+          ctx.beginPath();
+          ctx.moveTo(x, y);
+          ctx.bezierCurveTo(x - 16, y - 16, x - 16, y - 34, x, y - 34);
+          ctx.bezierCurveTo(x + 16, y - 34, x + 16, y - 16, x, y);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = '#FFFFFF';
+          ctx.beginPath(); ctx.arc(x, y - 22, 5.5, 0, Math.PI * 2); ctx.fill();
+        }
+      } else {
+        ctx.fillStyle = pal.isDark ? col : '#FCF9F2';
+        ctx.strokeStyle = col;
+        ctx.lineWidth = 3;
+        if (pal.isDark) { ctx.shadowColor = col; ctx.shadowBlur = 14; }
+        ctx.beginPath(); ctx.arc(x, y, 8, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.shadowBlur = 0;
+      }
 
       ctx.font = `700 20px ${pal.fontLabel}`;
       const w = ctx.measureText(p.label.toUpperCase()).width + 24;
       const h = 36;
       const align = x > W * 0.54 ? 'right' : 'left';
-      const dx = align === 'right' ? -18 : 18;
+      const dx = align === 'right' ? -20 : 20;
       const bx = align === 'right' ? x + dx - w : x + dx;
-      const by = y - 18;
+      const by = pal.isGmaps && !p.isHome ? y - 38 : y - 18;
       const overlaps = placedBoxes.some(b => bx < b.x + b.w + 8 && bx + w + 8 > b.x && by < b.y + b.h + 8 && by + h + 8 > b.y);
       if (!overlaps) {
         placedBoxes.push({ x: bx, y: by, w, h });
@@ -263,6 +337,19 @@ window.ReelEngine = (function () {
           ctx.strokeStyle = col;
           ctx.lineWidth = 1.4;
           ctx.stroke();
+        } else if (pal.isGmaps) {
+          ctx.save();
+          ctx.shadowColor = 'rgba(60,64,67,0.28)';
+          ctx.shadowBlur = 10;
+          ctx.shadowOffsetY = 3;
+          roundRect(ctx, bx, by, w, h, 18);
+          ctx.fillStyle = '#FFFFFF';
+          ctx.fill();
+          ctx.restore();
+          ctx.strokeStyle = '#DADCE0';
+          ctx.lineWidth = 1.2;
+          roundRect(ctx, bx, by, w, h, 18);
+          ctx.stroke();
         } else {
           ctx.fillStyle = '#FCF9F2';
           ctx.fillRect(bx, by, w, h);
@@ -270,7 +357,7 @@ window.ReelEngine = (function () {
           ctx.lineWidth = 1.8;
           ctx.strokeRect(bx, by, w, h);
         }
-        ctx.fillStyle = pal.ink;
+        ctx.fillStyle = pal.isGmaps ? '#202124' : pal.ink;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillText(p.label.toUpperCase(), bx + w / 2, by + 19);
@@ -288,6 +375,29 @@ window.ReelEngine = (function () {
       ctx.strokeStyle = pal.cardBorder;
       ctx.lineWidth = 1.5;
       ctx.stroke();
+    } else if (pal.isGmaps) {
+      ctx.save();
+      ctx.shadowColor = 'rgba(60,64,67,0.20)';
+      ctx.shadowBlur = 24;
+      ctx.shadowOffsetY = 8;
+      roundRect(ctx, x, y, w, h, r);
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fill();
+      ctx.restore();
+      roundRect(ctx, x, y, w, h, r);
+      ctx.strokeStyle = '#E0E3E7';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      // Subtle 4-color Google-style top stripe clipped cleanly to card corner radius
+      ctx.save();
+      roundRect(ctx, x, y, w, h, r);
+      ctx.clip();
+      const seg = w / 4;
+      ['#4285F4', '#EA4335', '#FBBC04', '#34A853'].forEach((c, i) => {
+        ctx.fillStyle = c;
+        ctx.fillRect(x + i * seg, y, seg + 1, 7);
+      });
+      ctx.restore();
     } else {
       ctx.fillStyle = 'rgba(30,27,24,0.12)';
       ctx.fillRect(x + 8, y + 8, w, h);
@@ -304,7 +414,7 @@ window.ReelEngine = (function () {
 
   function drawHud(ctx, t, pal, year, idx) {
     ctx.save();
-    if (!pal.isDark) {
+    if (!pal.isDark && !pal.isGmaps) {
       ctx.strokeStyle = 'rgba(30,27,24,0.22)';
       ctx.lineWidth = 2;
       ctx.strokeRect(42, 92, W - 84, H - 184);
@@ -581,6 +691,10 @@ window.ReelEngine = (function () {
       fade.addColorStop(0, 'rgba(5,8,17,0)');
       fade.addColorStop(0.55, 'rgba(5,8,17,0.72)');
       fade.addColorStop(1, 'rgba(5,8,17,0.95)');
+    } else if (pal.isGmaps) {
+      fade.addColorStop(0, 'rgba(248,249,250,0)');
+      fade.addColorStop(0.55, 'rgba(248,249,250,0.82)');
+      fade.addColorStop(1, 'rgba(248,249,250,0.97)');
     } else {
       fade.addColorStop(0, 'rgba(244,239,230,0)');
       fade.addColorStop(0.55, 'rgba(244,239,230,0.78)');

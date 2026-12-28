@@ -2,10 +2,17 @@
 (function () {
   const $ = id => document.getElementById(id);
 
+  // Privacy-safe anonymous GA4 event helper (never sends GPS, place names, or filenames)
+  function track(eventName, params = {}) {
+    if (typeof window.gtag === 'function' && window.GA_MEASUREMENT_ID && window.GA_MEASUREMENT_ID !== 'G-XXXXXXXXXX') {
+      window.gtag('event', eventName, params);
+    }
+  }
+
   let rawTimeline = null;
   let worldMap = null;
   let parsedData = null;
-  let theme = 'dark';
+  let theme = 'gmaps';
   let currentTime = 0;
   let playing = false;
   let rafId = null;
@@ -27,6 +34,30 @@
     .then(r => r.json())
     .then(d => { worldMap = d; if (parsedData) draw(); })
     .catch(() => console.warn('Could not load world-map.json; rendering without borders.'));
+
+  // Unique browser visitor counter (Abacus API — free CORS counter, zero signup)
+  // Increments once per browser via localStorage; read-only on localhost so testing won't inflate count.
+  (function initVisitorCounter() {
+    const isLocal = /^(localhost|127\.0\.0\.1)$/i.test(location.hostname);
+    const key = 'tw_unique_visitor_v1';
+    const base = 'https://abacus.jasoncameron.dev';
+    const ns = 'sanojvenu-timeline-wrapped';
+    const name = 'unique-visitors';
+    const alreadyCounted = !!localStorage.getItem(key);
+    const endpoint = (!isLocal && !alreadyCounted)
+      ? `${base}/hit/${ns}/${name}`
+      : `${base}/get/${ns}/${name}`;
+
+    fetch(endpoint)
+      .then(r => r.ok ? r.json() : null)
+      .then(d => {
+        if (!d || typeof d.value !== 'number') return;
+        if (!isLocal && !alreadyCounted) localStorage.setItem(key, '1');
+        $('visitorCount').textContent = d.value.toLocaleString('en-US');
+        $('visitorPill').classList.remove('hidden');
+      })
+      .catch(() => { /* Keep hidden gracefully if offline or blocked */ });
+  })();
 
   function setStatus(msg, isError = false) {
     const el = $('parseStatus');
@@ -157,6 +188,7 @@
       rawTimeline = raw;
       const data = TimelineParser.parseYear(raw, years[0]);
       $('parseStatus').classList.add('hidden');
+      track('timeline_uploaded', { year: years[0], years_count: years.length });
       loadParsed(data, years, true);
     } catch (err) {
       setStatus(`Could not parse file: ${err.message}`, true);
@@ -320,6 +352,7 @@
       setTimeout(() => URL.revokeObjectURL(url), 5000);
 
       $('exportProgressLabel').textContent = `Done! Downloaded ${a.download} (${(blob.size / 1024 / 1024).toFixed(1)} MB)`;
+      track('video_generated', { theme, audio_mode: audioMode, format: ext, year: parsedData.year });
     } catch (err) {
       $('exportProgressLabel').textContent = `Export failed: ${err.message}`;
     } finally {
@@ -344,6 +377,7 @@
       a.download = `${parsedData.year}_Timeline_Cover_${theme}.png`;
       a.click();
       setTimeout(() => URL.revokeObjectURL(url), 4000);
+      track('cover_downloaded', { theme, year: parsedData.year });
     }, 'image/png');
   }
 
@@ -359,6 +393,7 @@
     e.preventDefault();
     e.stopPropagation();
     rawTimeline = null;
+    track('demo_started');
     loadParsed(TimelineParser.createDemoData(), [2026]);
   });
 
@@ -373,6 +408,7 @@
   $('yearSelect').addEventListener('change', e => {
     if (!rawTimeline) return;
     parsedData = TimelineParser.parseYear(rawTimeline, Number(e.target.value));
+    track('year_switched', { year: Number(e.target.value) });
     refreshUI();
     autoNamePlaces();
   });
@@ -384,6 +420,7 @@
       document.querySelectorAll('.theme-card').forEach(b => b.classList.remove('active'));
       btn.classList.add('active');
       theme = btn.dataset.theme;
+      track('theme_switched', { theme });
       draw();
     });
   });
@@ -438,12 +475,14 @@
 
   $('copyCaptionBtn').addEventListener('click', () => {
     navigator.clipboard.writeText($('captionOutput').value);
+    track('caption_copied', { style: activeCaptionTab });
     $('copyCaptionBtn').textContent = 'Copied ✓';
     setTimeout(() => $('copyCaptionBtn').textContent = 'Copy Caption', 1500);
   });
 
   $('copyTagsBtn').addEventListener('click', () => {
     navigator.clipboard.writeText($('hashtagsOutput').textContent);
+    track('hashtags_copied');
     $('copyTagsBtn').textContent = 'Copied ✓';
     setTimeout(() => $('copyTagsBtn').textContent = 'Copy Hashtags', 1500);
   });

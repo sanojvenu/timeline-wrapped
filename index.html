@@ -7,6 +7,21 @@
   <meta name="description" content="Turn your Google Maps Timeline.json into an animated Instagram Reel, cover photo, captions & hashtags. 100% private — runs entirely in your browser." />
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🗺️</text></svg>" />
   <link rel="stylesheet" href="style.css" />
+
+  <!-- Google Analytics 4 (replace G-XXXXXXXXXX with your real Measurement ID) -->
+  <script>
+    window.GA_MEASUREMENT_ID = 'G-XXXXXXXXXX';
+    window.dataLayer = window.dataLayer || [];
+    function gtag(){dataLayer.push(arguments);}
+    if (window.GA_MEASUREMENT_ID && window.GA_MEASUREMENT_ID !== 'G-XXXXXXXXXX') {
+      const s = document.createElement('script');
+      s.async = true;
+      s.src = 'https://www.googletagmanager.com/gtag/js?id=' + encodeURIComponent(window.GA_MEASUREMENT_ID);
+      document.head.appendChild(s);
+      gtag('js', new Date());
+      gtag('config', window.GA_MEASUREMENT_ID, { anonymize_ip: true });
+    }
+  </script>
 </head>
 <body>
   <div class="app">
@@ -109,7 +124,14 @@
 
           <div class="field-label">Visual Theme</div>
           <div class="theme-cards">
-            <button type="button" class="theme-card active" data-theme="dark">
+            <button type="button" class="theme-card active" data-theme="gmaps">
+              <span class="swatch gm-swatch"></span>
+              <span>
+                <strong>Google Maps</strong>
+                <small>Clean blue routes &amp; red pins</small>
+              </span>
+            </button>
+            <button type="button" class="theme-card" data-theme="dark">
               <span class="swatch dark-swatch"></span>
               <span>
                 <strong>Dark Cinematic</strong>
@@ -176,6 +198,10 @@
 
     <footer class="footer">
       <p>Built with pure HTML5 Canvas, Web Audio &amp; Natural Earth coastlines &middot; Zero tracking, zero uploads.</p>
+      <div class="visitor-pill hidden" id="visitorPill">
+        <span class="vp-dot"></span>
+        <span id="visitorCount">0</span> unique visitors
+      </div>
       <p class="dev-credit">
         Developed by <a href="https://www.instagram.com/sanoj.venugopalan/" target="_blank" rel="noopener noreferrer">Sanoj V</a>
       </p>

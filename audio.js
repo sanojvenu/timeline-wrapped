@@ -20,7 +20,54 @@ window.ReelAudio = (function () {
       if (idx >= 0 && idx < len) { L[idx] += l; R[idx] += r; }
     };
 
-    if (theme === 'dark') {
+    if (theme === 'gmaps') {
+      // Bright, upbeat modern tech-travel pop groove (116 BPM, C major)
+      const beat = 60 / 116;
+      const chords = [
+        [60, 64, 67, 71], [55, 59, 62, 67], [57, 60, 64, 67], [53, 57, 60, 64],
+      ];
+      const pat = [0, 2, 1, 3, 2, 1, 3, 2];
+      for (let i = 0; i < len; i++) {
+        const t = i / sr;
+        const ci = Math.floor(t / (beat * 4)) % chords.length;
+        const ch = chords[ci];
+        let env = 1;
+        if (t < 0.4) env = t / 0.4;
+        if (t > duration - 1.8) env = Math.max(0, (duration - t) / 1.8);
+        const side = (t >= 2.0 && t < duration - 2.5) ? (0.76 + 0.24 * Math.pow((t % beat) / beat, 0.5)) : 1;
+        const pad = (Math.sin(2 * Math.PI * midi(ch[0] - 12) * t) * 0.16 +
+                     Math.sin(2 * Math.PI * midi(ch[1]) * t) * 0.08 +
+                     Math.sin(2 * Math.PI * midi(ch[2]) * t) * 0.08) * env * side;
+        L[i] += pad; R[i] += pad;
+      }
+      for (let s = 0; s < Math.floor(duration / (beat / 2)) - 4; s++) {
+        const st = s * (beat / 2);
+        const ch = chords[Math.floor(st / (beat * 4)) % chords.length];
+        const f = midi(ch[pat[s % pat.length]] + 12);
+        const idx0 = Math.floor(st * sr);
+        const pan = s % 2 ? 0.3 : -0.3;
+        for (let j = 0; j < Math.floor(0.28 * sr); j++) {
+          const lt = j / sr;
+          const v = (Math.sin(2 * Math.PI * f * lt) + 0.25 * Math.sin(4 * Math.PI * f * lt)) * Math.min(1, lt / 0.004) * Math.exp(-lt * 11) * 0.11;
+          add(idx0 + j, v * (1 - Math.max(0, pan)), v * (1 + Math.min(0, pan)));
+        }
+      }
+      for (let b = 4; b < Math.floor(duration / beat) - 4; b++) {
+        const idx0 = Math.floor(b * beat * sr);
+        for (let j = 0; j < Math.floor(0.2 * sr); j++) {
+          const lt = j / sr;
+          const v = Math.sin(2 * Math.PI * (52 + 80 * Math.exp(-lt * 28)) * lt) * Math.exp(-lt * 14) * 0.22;
+          add(idx0 + j, v, v);
+        }
+        if (b % 2 === 1) {
+          for (let j = 0; j < Math.floor(0.055 * sr); j++) {
+            const lt = j / sr;
+            const v = rand() * Math.exp(-lt * 65) * 0.055;
+            add(idx0 + j, v, v);
+          }
+        }
+      }
+    } else if (theme === 'dark') {
       const beat = 0.5; // 120 BPM
       const chords = [
         [53, 60, 64, 69], [55, 62, 64, 67], [52, 59, 62, 67], [57, 60, 64, 67],

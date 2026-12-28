@@ -6,7 +6,7 @@ window.TimelineParser = (function () {
       if (str.lat != null && str.lng != null) return [Number(str.lng), Number(str.lat)];
       if (str.latitudeE7 != null && str.longitudeE7 != null) return [str.longitudeE7 / 1e7, str.latitudeE7 / 1e7];
     }
-    const s = String(str).replace(/°/g, '');
+    const s = String(str).trim().replace(/^geo:/i, '').replace(/°/g, '');
     const parts = s.split(',').map(v => parseFloat(v.trim()));
     if (parts.length !== 2 || Number.isNaN(parts[0]) || Number.isNaN(parts[1])) return null;
     return [parts[1], parts[0]]; // [lng, lat]
@@ -36,14 +36,23 @@ window.TimelineParser = (function () {
     return res;
   }
 
+  function getSegmentsArray(raw) {
+    // Android export: { semanticSegments: [...] }
+    // iPhone export: top-level array [...]
+    if (Array.isArray(raw)) return raw;
+    if (raw && Array.isArray(raw.semanticSegments)) return raw.semanticSegments;
+    return null;
+  }
+
   function getAvailableYears(raw) {
     const counts = {};
-    if (Array.isArray(raw.semanticSegments)) {
-      for (const s of raw.semanticSegments) {
-        const y = (s.startTime || '').slice(0, 4);
+    const segs = getSegmentsArray(raw);
+    if (segs) {
+      for (const s of segs) {
+        const y = (s.startTime || s.endTime || '').slice(0, 4);
         if (/^20\d\d$/.test(y)) counts[y] = (counts[y] || 0) + 1;
       }
-    } else if (Array.isArray(raw.timelineObjects)) {
+    } else if (raw && Array.isArray(raw.timelineObjects)) {
       for (const o of raw.timelineObjects) {
         const ts = o.placeVisit?.duration?.startTimestamp || o.activitySegment?.duration?.startTimestamp || '';
         const y = ts.slice(0, 4);
@@ -51,7 +60,7 @@ window.TimelineParser = (function () {
       }
     }
     return Object.entries(counts)
-      .filter(([, c]) => c >= 5)
+      .filter(([, c]) => c >= 1)
       .sort((a, b) => b[0].localeCompare(a[0]))
       .map(([y]) => Number(y));
   }
@@ -80,9 +89,10 @@ window.TimelineParser = (function () {
     let trips = 0;
     let gpsPoints = 0;
 
-    // Normalize both modern semanticSegments & legacy timelineObjects
-    if (Array.isArray(raw.semanticSegments)) {
-      for (const s of raw.semanticSegments) {
+    // Normalize Android { semanticSegments }, iPhone top-level [...], & legacy timelineObjects
+    const segs = getSegmentsArray(raw);
+    if (segs) {
+      for (const s of segs) {
         const st = s.startTime || '';
         const en = s.endTime || '';
         if (!st.startsWith(yr) && !en.startsWith(yr)) continue;
@@ -92,15 +102,15 @@ window.TimelineParser = (function () {
 
         if (s.activity && st.startsWith(yr)) {
           const cat = normalizeActivityType(s.activity.topCandidate?.type);
-          const km = (s.activity.distanceMeters || 0) / 1000;
+          const km = (parseFloat(s.activity.distanceMeters) || 0) / 1000;
           modeKm[cat] += km;
           const m = parseInt(st.slice(5, 7), 10) - 1;
           if (m >= 0 && m < 12) {
             monthly[m][cat] += km;
             monthly[m].total += km;
           }
-          const a = parseLatLng(s.activity.start?.latLng);
-          const b = parseLatLng(s.activity.end?.latLng);
+          const a = parseLatLng(s.activity.start?.latLng || s.activity.start);
+          const b = parseLatLng(s.activity.end?.latLng || s.activity.end);
           if (a && b) {
             if (cat === 'fly' && km > 150) {
               flights.push({ from: a, to: b, km: Math.round(km), date: st.slice(0, 10) });
@@ -118,14 +128,15 @@ window.TimelineParser = (function () {
         }
 
         if (s.visit && st.startsWith(yr)) {
-          const ll = parseLatLng(s.visit.topCandidate?.placeLocation?.latLng);
+          const ll = parseLatLng(s.visit.topCandidate?.placeLocation?.latLng || s.visit.topCandidate?.placeLocation);
           if (ll) visitPoints.push({ ll, day: st.slice(0, 10), month: st.slice(5, 7) });
         }
 
         if (s.timelinePath) {
           let prev = null;
           for (const p of s.timelinePath) {
-            if (!p.time || !p.time.startsWith(yr)) continue;
+            // Android includes p.time; iPhone uses durationMinutesOffsetFromStartTime relative to s.startTime
+            if (p.time ? !p.time.startsWith(yr) : !st.startsWith(yr)) continue;
             const ll = parseLatLng(p.point);
             if (!ll) continue;
             gpsPoints++;
@@ -143,7 +154,7 @@ window.TimelineParser = (function () {
           }
         }
       }
-    } else if (Array.isArray(raw.timelineObjects)) {
+    } else if (raw && Array.isArray(raw.timelineObjects)) {
       for (const o of raw.timelineObjects) {
         if (o.activitySegment) {
           const aSeg = o.activitySegment;
