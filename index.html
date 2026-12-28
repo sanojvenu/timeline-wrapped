@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Timeline Wrapped — Free Instagram Travel Recap Generator</title>
+  <meta name="description" content="Turn your Google Maps Timeline.json into an animated Instagram Reel, cover photo, captions & hashtags. 100% private — runs entirely in your browser." />
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🗺️</text></svg>" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="app">
+    <!-- Header -->
+    <header class="hero">
+      <div class="privacy-badge">
+        <span class="dot"></span>
+        100% Private &middot; Processed locally in your browser &middot; Never uploaded
+      </div>
+      <h1>Timeline <span class="accent">Wrapped</span></h1>
+      <p class="subtitle">
+        Turn your Google Maps <code>Timeline.json</code> into a ready-to-post Instagram Reel, cover photo, captions &amp; hashtags — right in your browser.
+      </p>
+    </header>
+
+    <!-- Upload Card -->
+    <section class="upload-section" id="uploadSection">
+      <label class="dropzone" id="dropzone" for="fileInput">
+        <input type="file" id="fileInput" accept=".json,application/json" hidden />
+        <div class="drop-icon">🗺️</div>
+        <div class="drop-title">Drop your <code>Timeline.json</code> here</div>
+        <div class="drop-sub">or click to browse &middot; Supports files up to 200+ MB</div>
+        <div class="drop-actions">
+          <button type="button" class="btn btn-primary" id="browseBtn">Choose Timeline.json</button>
+          <button type="button" class="btn btn-ghost" id="demoBtn">Try Sample Demo</button>
+        </div>
+      </label>
+
+      <details class="howto">
+        <summary>How do I export <code>Timeline.json</code> from Google Maps?</summary>
+        <div class="howto-grid">
+          <div>
+            <strong>Android</strong>
+            <p>Settings &rarr; Location &rarr; Location services &rarr; Timeline &rarr; <em>Export Timeline data</em> &rarr; Save <code>Timeline.json</code>.</p>
+          </div>
+          <div>
+            <strong>iPhone</strong>
+            <p>Google Maps &rarr; Profile icon &rarr; Your Timeline &rarr; &#8943; Menu &rarr; Location &amp; privacy settings &rarr; <em>Export Timeline data</em>.</p>
+          </div>
+        </div>
+      </details>
+
+      <div class="status-bar hidden" id="parseStatus"></div>
+    </section>
+
+    <!-- Studio Workspace (revealed after data loads) -->
+    <main class="studio hidden" id="studio">
+      <!-- Left: Live 9:16 Preview -->
+      <div class="preview-col">
+        <div class="phone-frame">
+          <canvas id="reelCanvas" width="1080" height="1920"></canvas>
+          <div class="recording-pill hidden" id="recPill">
+            <span class="rec-dot"></span> <span id="recText">Recording 0%</span>
+          </div>
+        </div>
+        <div class="player-controls">
+          <button type="button" class="btn btn-icon" id="playBtn" title="Play / Pause preview">▶</button>
+          <input type="range" id="scrubber" min="0" max="32" step="0.05" value="0" />
+          <span class="time-label" id="timeLabel">0:00 / 0:32</span>
+        </div>
+        <div class="export-actions">
+          <button type="button" class="btn btn-primary btn-lg" id="exportVideoBtn">
+            🎬 Generate Reel Video
+          </button>
+          <button type="button" class="btn btn-secondary" id="exportCoverBtn">
+            🖼️ Download Cover PNG
+          </button>
+        </div>
+        <p class="export-note" id="exportNote">
+          Renders 1080&times;1920 at 30 fps directly in your browser. Keep this tab open during the 32-second export.
+        </p>
+        <div class="progress-wrap hidden" id="exportProgressWrap">
+          <div class="progress-bar"><div class="progress-fill" id="exportProgressFill"></div></div>
+          <span id="exportProgressLabel">Preparing...</span>
+        </div>
+      </div>
+
+      <!-- Right: Customize & Stats -->
+      <div class="controls-col">
+        <!-- Quick Summary Banner -->
+        <div class="panel summary-panel">
+          <div class="panel-head">
+            <h2>Your Year Summary</h2>
+            <button type="button" class="btn btn-link" id="changeFileBtn">Change file</button>
+          </div>
+          <div class="mini-stats" id="miniStats"></div>
+        </div>
+
+        <!-- Style & Options -->
+        <div class="panel">
+          <h2>Customize Reel</h2>
+          <div class="field-row">
+            <label for="yearSelect">Year</label>
+            <select id="yearSelect"></select>
+          </div>
+          <div class="field-row">
+            <label for="handleInput">Instagram @handle (optional)</label>
+            <input type="text" id="handleInput" placeholder="@yourhandle" maxlength="32" />
+          </div>
+
+          <div class="field-label">Visual Theme</div>
+          <div class="theme-cards">
+            <button type="button" class="theme-card active" data-theme="dark">
+              <span class="swatch dark-swatch"></span>
+              <span>
+                <strong>Dark Cinematic</strong>
+                <small>Obsidian, gold &amp; neon arcs</small>
+              </span>
+            </button>
+            <button type="button" class="theme-card" data-theme="editorial">
+              <span class="swatch ed-swatch"></span>
+              <span>
+                <strong>Editorial Atlas</strong>
+                <small>Cream paper &amp; passport stamps</small>
+              </span>
+            </button>
+          </div>
+
+          <div class="field-label">Background Music</div>
+          <div class="audio-options">
+            <select id="audioSelect">
+              <option value="builtin">Built-in Soundtrack (matches theme)</option>
+              <option value="silent">No Music (add trending song on Instagram)</option>
+              <option value="custom">Upload My Own Audio (.mp3 / .m4a / .wav)</option>
+            </select>
+            <div class="custom-audio hidden" id="customAudioBox">
+              <input type="file" id="audioFileInput" accept="audio/*" />
+              <div class="custom-audio-meta hidden" id="customAudioMeta">
+                <span id="audioFileName"></span>
+                <div class="trim-row">
+                  <label for="audioStartRange">Trim start: <strong id="audioStartLabel">0:00</strong></label>
+                  <input type="range" id="audioStartRange" min="0" max="60" step="1" value="0" />
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Editable Destinations -->
+        <div class="panel">
+          <div class="panel-head">
+            <h2>Key Places</h2>
+            <button type="button" class="btn btn-link" id="geocodeBtn">Auto-name via map</button>
+          </div>
+          <p class="panel-hint">Rename or hide any location before exporting. Exact home addresses are never shown.</p>
+          <div class="places-list" id="placesList"></div>
+        </div>
+
+        <!-- Captions & Hashtags -->
+        <div class="panel">
+          <h2>Instagram Captions &amp; Hashtags</h2>
+          <div class="tabs" id="captionTabs">
+            <button type="button" class="tab active" data-tab="short">Short</button>
+            <button type="button" class="tab" data-tab="story">Story</button>
+            <button type="button" class="tab" data-tab="minimal">Minimal</button>
+            <button type="button" class="tab" data-tab="data">Stats</button>
+          </div>
+          <textarea id="captionOutput" rows="6" readonly></textarea>
+          <div class="copy-row">
+            <button type="button" class="btn btn-secondary btn-sm" id="copyCaptionBtn">Copy Caption</button>
+            <button type="button" class="btn btn-secondary btn-sm" id="copyTagsBtn">Copy Hashtags</button>
+          </div>
+          <div class="hashtags-box" id="hashtagsOutput"></div>
+        </div>
+      </div>
+    </main>
+
+    <footer class="footer">
+      <p>Built with pure HTML5 Canvas, Web Audio &amp; Natural Earth coastlines &middot; Zero tracking, zero uploads.</p>
+    </footer>
+  </div>
+
+  <!-- Offscreen Cover Canvas -->
+  <canvas id="coverCanvas" width="1080" height="1920" hidden></canvas>
+
+  <script src="parser.js"></script>
+  <script src="audio.js"></script>
+  <script src="engine.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
